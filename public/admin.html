@@ -60,6 +60,8 @@
   .sched-set{ background:#2d1b4e; color:#fff; }
   .sched-clear{ background:#fff; border:1px solid #c0392b !important; color:#c0392b; }
   .sched-current{ font-size:13px; color:#2d1b4e; margin-top:10px; background:#f4f0fb; border-radius:8px; padding:8px 10px; }
+  .prize-thumb{ width:40px; height:40px; border-radius:8px; object-fit:cover; display:block; background:#eee; }
+  .prize-thumb-ph{ width:40px; height:40px; border-radius:8px; background:#eee; display:flex; align-items:center; justify-content:center; font-size:16px; color:#bbb; }
 </style>
 </head>
 <body>
@@ -97,7 +99,7 @@
   <div class="section">
     <h2>คงเหลือของรางวัล</h2>
     <table>
-      <thead><tr><th>ของรางวัล</th><th>คงเหลือ / ทั้งหมด</th><th style="width:30%">สัดส่วน</th></tr></thead>
+      <thead><tr><th style="width:56px"></th><th>ของรางวัล</th><th>คงเหลือ / ทั้งหมด</th><th style="width:30%">สัดส่วน</th></tr></thead>
       <tbody id="prizeRows"></tbody>
     </table>
   </div>
@@ -144,7 +146,10 @@ async function load() {
 
   document.getElementById('prizeRows').innerHTML = data.prizes.map(p => {
     const pct = p.stock_total ? Math.round((p.stock_remaining / p.stock_total) * 100) : 0;
+    const thumb = `<img class="prize-thumb" src="/static/images/prizes/${encodeURIComponent(p.id)}.jpg" alt=""
+      onerror="this.outerHTML='<div class=&quot;prize-thumb-ph&quot;>🎁</div>'">`;
     return `<tr>
+      <td>${thumb}</td>
       <td>${escapeHtml(p.name)}${p.unit ? ' <span class="tag">'+escapeHtml(p.unit)+'</span>' : ''}</td>
       <td>${p.stock_remaining} / ${p.stock_total}</td>
       <td><div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div></td>
