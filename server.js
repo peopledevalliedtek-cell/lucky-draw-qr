@@ -1,5 +1,7 @@
 require('dotenv').config();
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const { supabase } = require('./lib/supabase');
 
@@ -293,6 +295,52 @@ app.post('/api/admin/reset/:emp_id', basicAuth, asyncRoute(async (req, res) => {
   if (error) throw error;
   if (ok) broadcast('reset', { emp_id: req.params.emp_id });
   res.json({ ok });
+}));
+
+// One-time admin tool: replace the whole prize catalog (and regenerate every
+// badge/QR code) from data/prizes.json. Refuses to run if any employee has
+// already drawn, since wiping badges would orphan their result. Safe to call
+// again before the event opens — e.g. right after editing data/prizes.json.
+app.post('/api/admin/resync-catalog', basicAuth, asyncRoute(async (req, res) => {
+  const { count: drawnCount, error: drawnErr } = await supabase
+    .from('employees').select('*', { count: 'exact', head: true }).eq('drawn', true);
+  if (drawnErr) throw drawnErr;
+  if (drawnCount > 0) {
+    res.status(409).json({ error: 'already_drawn', drawnCount, message: 'มีพนักงานจับฉลากไปแล้ว ปฏิเสธการรีเซ็ตแคตตาล็อก' });
+    return;
+  }
+
+  const prizes = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'prizes.json'), 'utf8'));
+
+  const { error: delBadgesErr } = await supabase.from('badges').delete().neq('token', '__none__');
+  if (delBadgesErr) throw delBadgesErr;
+  const { error: delPrizesErr } = await supabase.from('prizes').delete().neq('id', '__none__');
+  if (delPrizesErr) throw delPrizesErr;
+
+  const prizeRows = prizes.map(p => ({ id: p.id, name: p.name, unit: p.unit, stock_total: p.stock, stock_remaining: p.stock }));
+  const { error: insPrizesErr } = await supabase.from('prizes').insert(prizeRows);
+  if (insPrizesErr) throw insPrizesErr;
+
+  const rows = [];
+  for (const p of prizes) for (let i = 0; i < p.stock; i++) rows.push(p.id);
+  for (let i = rows.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+  }
+  const tokens = new Set();
+  const badgeRows = rows.map(prizeId => {
+    let t = crypto.randomBytes(7).toString('base64url');
+    while (tokens.has(t)) t = crypto.randomBytes(7).toString('base64url');
+    tokens.add(t);
+    return { token: t, prize_id: prizeId };
+  });
+  for (let i = 0; i < badgeRows.length; i += 500) {
+    const { error } = await supabase.from('badges').insert(badgeRows.slice(i, i + 500));
+    if (error) throw error;
+  }
+
+  broadcast('reset', {});
+  res.json({ ok: true, prizeCount: prizeRows.length, totalStock: rows.length, badgeCount: badgeRows.length });
 }));
 
 // Public "big screen" live wall — meant to be projected at the venue.
