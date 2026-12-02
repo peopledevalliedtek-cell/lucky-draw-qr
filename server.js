@@ -344,6 +344,35 @@ app.post('/api/admin/resync-catalog', basicAuth, asyncRoute(async (req, res) => 
   res.json({ ok: true, prizeCount: prizeRows.length, totalStock: rows.length, badgeCount: badgeRows.length });
 }));
 
+// One-time admin tool: replace the whole employee roster from
+// data/employees.json. Refuses to run if any employee has already drawn.
+app.post('/api/admin/resync-employees', basicAuth, asyncRoute(async (req, res) => {
+  const { count: drawnCount, error: drawnErr } = await supabase
+    .from('employees').select('*', { count: 'exact', head: true }).eq('drawn', true);
+  if (drawnErr) throw drawnErr;
+  if (drawnCount > 0) {
+    res.status(409).json({ error: 'already_drawn', drawnCount, message: 'มีพนักงานจับฉลากไปแล้ว ปฏิเสธการรีเซ็ตรายชื่อพนักงาน' });
+    return;
+  }
+
+  const employees = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'employees.json'), 'utf8'));
+
+  const { error: delErr } = await supabase.from('employees').delete().neq('emp_id', '__none__');
+  if (delErr) throw delErr;
+
+  const empRows = employees.map(e => ({
+    emp_id: e.emp_id, name: e.name, company: e.company, department: e.department,
+    division: e.division, section: e.section, position: e.position,
+  }));
+  for (let i = 0; i < empRows.length; i += 500) {
+    const { error } = await supabase.from('employees').insert(empRows.slice(i, i + 500));
+    if (error) throw error;
+  }
+
+  broadcast('reset', {});
+  res.json({ ok: true, employeeCount: empRows.length });
+}));
+
 // Printable blank name-tag badge sheet, generated live from the current
 // `badges` table — same output as scripts/generate_badges.js, just served
 // over HTTP so it can be regenerated without shell access to the DB.
