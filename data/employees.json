@@ -3,7 +3,7 @@
     "emp_id": "169002",
     "name": "นาย สัญชัย ร่าหมาน",
     "company": "ATE",
-    "department": "",
+    "department": "Procurement",
     "division": "",
     "section": "",
     "position": "Procurement Manager"
@@ -39,7 +39,7 @@
     "emp_id": "259026",
     "name": "นาย สมชาย พงศ์ขจร",
     "company": "ATE",
-    "department": "",
+    "department": "Operation",
     "division": "",
     "section": "",
     "position": "Chief Operation Officer"
@@ -57,7 +57,7 @@
     "emp_id": "259024",
     "name": "นางสาว สุกัญญา อยู่มากญาติ",
     "company": "ATE",
-    "department": "",
+    "department": "Procurement",
     "division": "",
     "section": "",
     "position": "Procurement Officer"
@@ -66,7 +66,7 @@
     "emp_id": "253012",
     "name": "นาย เขตต์บุญ วิกิณิยะธนี",
     "company": "ATE",
-    "department": "",
+    "department": "Production",
     "division": "",
     "section": "",
     "position": "Head of Production 1"
@@ -642,7 +642,7 @@
     "emp_id": "245001",
     "name": "นาย นิรุจน์ สุขสม",
     "company": "ATE",
-    "department": "",
+    "department": "Production",
     "division": "",
     "section": "",
     "position": "Head of Production 2"
