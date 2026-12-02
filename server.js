@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
+const QRCode = require('qrcode');
 const { supabase } = require('./lib/supabase');
 
 const PORT = process.env.PORT || 3000;
@@ -341,6 +342,58 @@ app.post('/api/admin/resync-catalog', basicAuth, asyncRoute(async (req, res) => 
 
   broadcast('reset', {});
   res.json({ ok: true, prizeCount: prizeRows.length, totalStock: rows.length, badgeCount: badgeRows.length });
+}));
+
+// Printable blank name-tag badge sheet, generated live from the current
+// `badges` table — same output as scripts/generate_badges.js, just served
+// over HTTP so it can be regenerated without shell access to the DB.
+// Deliberately shows no prize info (that's the surprise); see that script's
+// header comment for the full rationale.
+app.get('/api/admin/badges.html', basicAuth, asyncRoute(async (req, res) => {
+  const { data: badges, error } = await supabase.from('badges').select('token').order('token');
+  if (error) throw error;
+
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const cells = [];
+  for (const b of badges) {
+    const url = `${baseUrl}/badge/${b.token}`;
+    const dataUrl = await QRCode.toDataURL(url, { width: 220, margin: 1 });
+    cells.push(`
+      <div class="badge">
+        <div class="nameline">ชื่อ: ________________________</div>
+        <img src="${dataUrl}" width="110" height="110" />
+        <div class="hint">สแกนตอนเย็นเพื่อลุ้นของรางวัล</div>
+      </div>`);
+  }
+
+  res.send(`<!DOCTYPE html>
+<html lang="th"><head><meta charset="UTF-8"><title>ป้ายชื่อ QR Code (เปล่า - ให้พนักงานเขียนชื่อเอง)</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  body { font-family: 'Tahoma', sans-serif; margin:0; }
+  .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:6mm; }
+  .badge { border:1px dashed #999; border-radius:8px; padding:10px 8px; text-align:center; page-break-inside: avoid; }
+  .nameline{ font-size:11px; color:#555; margin-bottom:8px; }
+  .hint{ font-size:9px; color:#888; margin-top:4px; }
+  img{ display:block; margin:0 auto; }
+</style></head>
+<body><div class="grid">${cells.join('\n')}</div></body></html>`);
+}));
+
+// Private manifest (badge token -> prize), for organizers only — never
+// share this with employees, it reveals which badge carries which prize.
+app.get('/api/admin/badges-manifest.csv', basicAuth, asyncRoute(async (req, res) => {
+  const { data: badges, error } = await supabase
+    .from('badges').select('token, prizes(name, unit)').order('token');
+  if (error) throw error;
+
+  const rows = [['badge_token', 'prize_name', 'unit']].concat(
+    badges.map(b => [b.token, b.prizes?.name || '', b.prizes?.unit || ''])
+  );
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="admin_manifest.csv"');
+  res.send('﻿' + csv);
 }));
 
 // Public "big screen" live wall — meant to be projected at the venue.
