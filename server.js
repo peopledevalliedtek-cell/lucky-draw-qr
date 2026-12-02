@@ -382,6 +382,14 @@ app.get('/api/admin/badges.html', basicAuth, asyncRoute(async (req, res) => {
 
 // Private manifest (badge token -> prize), for organizers only — never
 // share this with employees, it reveals which badge carries which prize.
+// Plain JSON list of current badge tokens (no prize info) — used to feed
+// the branded badge-card artwork generator, which runs outside this server.
+app.get('/api/admin/badges-tokens.json', basicAuth, asyncRoute(async (req, res) => {
+  const { data: badges, error } = await supabase.from('badges').select('token').order('token');
+  if (error) throw error;
+  res.json({ tokens: badges.map(b => b.token) });
+}));
+
 app.get('/api/admin/badges-manifest.csv', basicAuth, asyncRoute(async (req, res) => {
   const { data: badges, error } = await supabase
     .from('badges').select('token, prizes(name, unit)').order('token');
