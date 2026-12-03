@@ -298,6 +298,28 @@ app.post('/api/admin/reset/:emp_id', basicAuth, asyncRoute(async (req, res) => {
   res.json({ ok });
 }));
 
+// Admin-only: reset EVERY drawn employee back to "not drawn", restoring all
+// prize stock and freeing all badges so they can be scanned again. Reuses the
+// same atomic reset_claim() function per employee (no direct table wipe), so
+// it can't partially corrupt stock/badge counts even if it fails partway
+// through. Intended for a full re-run of the draw — the admin page guards
+// this behind a strong confirmation since it is fully destructive to results.
+app.post('/api/admin/reset-all', basicAuth, asyncRoute(async (req, res) => {
+  const { data: drawn, error: selErr } = await supabase
+    .from('employees').select('emp_id').eq('drawn', true);
+  if (selErr) throw selErr;
+
+  let resetCount = 0;
+  for (const row of drawn || []) {
+    const { data: ok, error } = await supabase.rpc('reset_claim', { p_emp_id: row.emp_id });
+    if (error) throw error;
+    if (ok) resetCount++;
+  }
+
+  broadcast('reset', {});
+  res.json({ ok: true, resetCount });
+}));
+
 // One-time admin tool: replace the whole prize catalog (and regenerate every
 // badge/QR code) from data/prizes.json. Refuses to run if any employee has
 // already drawn, since wiping badges would orphan their result. Safe to call

@@ -113,6 +113,14 @@
 
   <div class="section">
     <h2>พนักงานที่จับฉลากแล้ว (<span id="drawnCount">0</span>)</h2>
+    <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap;">
+      <input type="text" id="filterInput" placeholder="🔍 ค้นหา รหัส / ชื่อ / บริษัท / แผนก / ของรางวัล"
+        style="flex:1; min-width:240px; padding:9px 12px; border:1px solid #ddd; border-radius:8px; font-size:14px;" />
+      <button id="resetAllBtn"
+        style="background:#fff; border:1px solid #c0392b; color:#c0392b; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer;">
+        🗑️ รีเซ็ตทั้งหมด
+      </button>
+    </div>
     <div class="scroll">
     <table>
       <thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>บริษัท</th><th>แผนก</th><th>ของรางวัล</th><th>เวลา</th><th></th></tr></thead>
@@ -164,7 +172,20 @@ async function load() {
   }).join('');
 
   document.getElementById('drawnCount').textContent = data.drawnCount;
-  document.getElementById('resultRows').innerHTML = data.results.map(r => `
+  allResults = data.results;
+  renderResultRows();
+  } catch(e) { document.body.insertAdjacentHTML("afterbegin", "<pre style='color:red'>"+e+"</pre>"); }
+}
+
+let allResults = [];
+
+function renderResultRows() {
+  const q = (document.getElementById('filterInput').value || '').trim().toLowerCase();
+  const filtered = !q ? allResults : allResults.filter(r => [
+    r.emp_id, r.name, r.company, r.department, r.prize_name, r.unit
+  ].some(v => (v || '').toString().toLowerCase().includes(q)));
+
+  document.getElementById('resultRows').innerHTML = filtered.map(r => `
     <tr>
       <td>${escapeHtml(r.emp_id)}</td>
       <td>${escapeHtml(r.name)}</td>
@@ -174,9 +195,35 @@ async function load() {
       <td>${new Date(r.drawn_at).toLocaleString('th-TH')}</td>
       <td><button class="reset-btn" data-emp="${escapeHtml(r.emp_id)}" data-name="${escapeHtml(r.name)}">↩️ รีเซ็ต</button></td>
     </tr>
-  `).join('');
-  } catch(e) { document.body.insertAdjacentHTML("afterbegin", "<pre style='color:red'>"+e+"</pre>"); }
+  `).join('') || '<tr><td colspan="7" style="text-align:center; color:#999; padding:20px;">ไม่พบรายการที่ตรงกับคำค้นหา</td></tr>';
 }
+
+document.getElementById('filterInput').addEventListener('input', renderResultRows);
+
+document.getElementById('resetAllBtn').addEventListener('click', async () => {
+  const n = allResults.length;
+  if (n === 0) { alert('ยังไม่มีใครจับฉลากเลยตอนนี้'); return; }
+  const step1 = confirm(`⚠️ รีเซ็ตผลการจับฉลากของพนักงานทั้งหมด ${n} คน?\nของรางวัลทุกชิ้นจะถูกคืนเข้าสต็อก และป้ายทุกใบจะสแกนใหม่ได้ทั้งหมด\nการกระทำนี้ไม่สามารถย้อนกลับได้`);
+  if (!step1) return;
+  const typed = prompt(`เพื่อยืนยัน พิมพ์จำนวนคนที่จะรีเซ็ต (${n}) แล้วกด OK`);
+  if (typed === null || typed.trim() !== String(n)) { alert('ยกเลิก: ตัวเลขไม่ตรง'); return; }
+
+  const btn = document.getElementById('resetAllBtn');
+  btn.disabled = true;
+  btn.textContent = 'กำลังรีเซ็ตทั้งหมด...';
+  try {
+    const r = await fetch('/api/admin/reset-all', { method: 'POST' });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const data = await r.json();
+    load();
+    alert(`รีเซ็ตสำเร็จ ${data.resetCount} คน`);
+  } catch (err) {
+    alert('รีเซ็ตทั้งหมดไม่สำเร็จ: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🗑️ รีเซ็ตทั้งหมด';
+  }
+});
 
 document.getElementById('resultRows').addEventListener('click', async (e) => {
   const btn = e.target.closest('.reset-btn');
