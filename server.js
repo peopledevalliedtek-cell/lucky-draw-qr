@@ -507,8 +507,11 @@ app.get('/api/admin/badge-lookup', basicAuth, asyncRoute(async (req, res) => {
     claimedByName = emp?.name || badge.claimed_by;
   }
 
+  const badgeUrl = `${req.protocol}://${req.get('host')}/badge/${badge.token}`;
+  const qrDataUrl = await QRCode.toDataURL(badgeUrl, { width: 200, margin: 1 });
+
   res.json({
-    found: true, token: badge.token,
+    found: true, token: badge.token, qr_data_url: qrDataUrl,
     prize_name: badge.prizes?.name || '(ไม่ทราบ)', unit: badge.prizes?.unit || '',
     claimed: !!badge.claimed_by, claimed_by_emp_id: badge.claimed_by,
     claimed_by_name: claimedByName, claimed_at: badge.claimed_at,
