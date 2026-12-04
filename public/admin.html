@@ -121,6 +121,7 @@
     <div id="remainingBox" class="hidden" style="background:#fff; border-radius:12px; padding:16px 20px; box-shadow:0 1px 4px rgba(0,0,0,0.08); margin-bottom:20px;">
       <div style="font-size:13px; color:#666; margin-bottom:10px;">
         ⚠️ ห้ามฉายหน้านี้ให้พนักงานเห็น — บอกว่า QR แต่ละใบที่ยังไม่ถูกสแกนจะได้ของรางวัลอะไร
+        รางวัลที่มีจำนวนน้อย (มักเป็นรางวัลใหญ่) จะขึ้นไฮไลต์สีส้ม/แดง 🏆 ถ้ายังไม่มีใครจับได้เลย เผื่อใกล้จบงานแล้วยังไม่ออก จะได้รู้ทัน
       </div>
       <div id="remainingSummary" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;"></div>
       <input type="text" id="remainingFilterInput" placeholder="🔍 ค้นหาของรางวัล"
@@ -317,7 +318,19 @@ async function loadRemaining() {
     remainingBadges = data.badges;
     document.getElementById('remainingSummary').innerHTML =
       `<div class="remaining-chip" style="background:#2d1b4e; color:#fff;">เหลือทั้งหมด ${data.total} ใบ</div>` +
-      data.byPrize.map(p => `<div class="remaining-chip">${escapeHtml(p.prize_name)}${p.unit ? ' ('+escapeHtml(p.unit)+')' : ''}: ${p.count}</div>`).join('');
+      data.byPrize.map(p => {
+        // Low total stock = a "grand prize" (often just 1-2 units). If every
+        // unit of one is still unclaimed, flag it so it doesn't get missed
+        // as the event winds down.
+        const isScarce = p.stock_total != null && p.stock_total <= 3;
+        const stillUntouched = p.stock_total != null && p.count === p.stock_total;
+        const warn = isScarce && stillUntouched;
+        const style = warn
+          ? 'background:#fdecea; color:#c0392b; border:1px solid #e74c3c; font-weight:700;'
+          : (isScarce ? 'background:#fff6ee; color:#e67e22; border:1px solid #f0c38e;' : '');
+        const totalTxt = p.stock_total != null ? `${p.count}/${p.stock_total}` : p.count;
+        return `<div class="remaining-chip" style="${style}">${warn ? '🏆 ' : ''}${escapeHtml(p.prize_name)}${p.unit ? ' ('+escapeHtml(p.unit)+')' : ''}: ${totalTxt}</div>`;
+      }).join('');
     renderRemainingRows();
   } catch (e) {
     document.getElementById('remainingSummary').innerHTML = `<pre style="color:red">${e}</pre>`;

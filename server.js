@@ -456,6 +456,11 @@ app.get('/api/admin/badges-remaining', basicAuth, asyncRoute(async (req, res) =>
     .order('token');
   if (error) throw error;
 
+  const { data: prizes, error: prizeErr } = await supabase
+    .from('prizes').select('id, stock_total');
+  if (prizeErr) throw prizeErr;
+  const stockTotalById = Object.fromEntries(prizes.map(p => [p.id, p.stock_total]));
+
   const list = badges.map(b => ({
     token: b.token, prize_id: b.prize_id,
     prize_name: b.prizes?.name || '(ไม่ทราบ)', unit: b.prizes?.unit || '',
@@ -464,11 +469,21 @@ app.get('/api/admin/badges-remaining', basicAuth, asyncRoute(async (req, res) =>
   const byPrize = {};
   for (const b of list) {
     const key = b.prize_id || b.prize_name;
-    if (!byPrize[key]) byPrize[key] = { prize_name: b.prize_name, unit: b.unit, count: 0 };
+    if (!byPrize[key]) {
+      byPrize[key] = {
+        prize_name: b.prize_name, unit: b.unit, count: 0,
+        stock_total: stockTotalById[b.prize_id] ?? null,
+      };
+    }
     byPrize[key].count++;
   }
 
-  res.json({ total: list.length, byPrize: Object.values(byPrize), badges: list });
+  // Scarcest prizes first (the "grand prizes" — low total stock) so the
+  // organizer spots at a glance which ones are still sitting unclaimed.
+  const byPrizeSorted = Object.values(byPrize).sort((a, b) =>
+    (a.stock_total ?? 999) - (b.stock_total ?? 999));
+
+  res.json({ total: list.length, byPrize: byPrizeSorted, badges: list });
 }));
 
 app.get('/api/admin/badges-manifest.csv', basicAuth, asyncRoute(async (req, res) => {
