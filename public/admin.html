@@ -81,6 +81,17 @@
   <a class="btn" href="/api/admin/export.csv">⬇️ ดาวน์โหลดผลทั้งหมด (CSV)</a>
   <a class="btn" href="/live" target="_blank" style="background:#6c5ce7;">📺 เปิดจอ Live Wall</a>
 
+  <div class="schedule-box">
+    <div class="title">🔍 เช็ค QR ใบเดียว</div>
+    <div class="desc">วาง token หรือลิงก์ที่สแกนได้ (เช่น .../badge/xxxxx) เพื่อดูว่าใบนี้คือรางวัลอะไร และมีใครจับไปหรือยัง</div>
+    <div class="schedule-row">
+      <input type="text" id="lookupInput" placeholder="QR token หรือวางลิงก์ที่สแกนได้"
+        style="padding:8px 10px; border:1px solid #ddd; border-radius:8px; font-size:14px; flex:1; min-width:200px;" />
+      <button class="sched-set" id="lookupBtn">ค้นหา</button>
+    </div>
+    <div class="sched-current hidden" id="lookupResult"></div>
+  </div>
+
   <div class="switch-box">
     <label class="switch">
       <input type="checkbox" id="eventToggle" />
@@ -268,6 +279,33 @@ document.getElementById('resultRows').addEventListener('click', async (e) => {
     btn.textContent = '↩️ รีเซ็ต';
   }
 });
+
+async function runLookup() {
+  const q = document.getElementById('lookupInput').value.trim();
+  const box = document.getElementById('lookupResult');
+  if (!q) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  box.textContent = 'กำลังค้นหา...';
+  try {
+    const r = await fetch('/api/admin/badge-lookup?q=' + encodeURIComponent(q));
+    if (!r.ok) throw new Error('http ' + r.status);
+    const data = await r.json();
+    if (!data.found) {
+      box.innerHTML = '❌ ไม่พบ QR นี้ในระบบ';
+      return;
+    }
+    const prizeTxt = escapeHtml(data.prize_name) + (data.unit ? ' (' + escapeHtml(data.unit) + ')' : '');
+    if (data.claimed) {
+      box.innerHTML = `🎁 <b>${prizeTxt}</b><br>ถูกจับไปแล้วโดย ${escapeHtml(data.claimed_by_name || '')} (รหัส ${escapeHtml(data.claimed_by_emp_id || '')})<br>เวลา: ${new Date(data.claimed_at).toLocaleString('th-TH')}`;
+    } else {
+      box.innerHTML = `🎁 <b>${prizeTxt}</b><br>ยังไม่มีใครสแกนใบนี้`;
+    }
+  } catch (e) {
+    box.textContent = 'ค้นหาไม่สำเร็จ: ' + e.message;
+  }
+}
+document.getElementById('lookupBtn').addEventListener('click', runLookup);
+document.getElementById('lookupInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runLookup(); });
 
 function toLocalDatetimeValue(iso) {
   const d = new Date(iso);

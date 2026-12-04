@@ -486,6 +486,35 @@ app.get('/api/admin/badges-remaining', basicAuth, asyncRoute(async (req, res) =>
   res.json({ total: list.length, byPrize: byPrizeSorted, badges: list });
 }));
 
+// Admin-only: quick single-token lookup — "this one QR, what prize is it
+// and has it been claimed?" Accepts either a bare token or a full
+// /badge/<token> URL (e.g. pasted straight from a scanned QR).
+app.get('/api/admin/badge-lookup', basicAuth, asyncRoute(async (req, res) => {
+  let q = (req.query.q || '').toString().trim();
+  const m = q.match(/\/badge\/([^/?#]+)/);
+  if (m) q = m[1];
+  if (!q) return res.status(400).json({ error: 'missing_query' });
+
+  const { data: badge, error } = await supabase
+    .from('badges').select('token, claimed_by, claimed_at, prizes(name, unit)')
+    .eq('token', q).maybeSingle();
+  if (error) throw error;
+  if (!badge) return res.json({ found: false });
+
+  let claimedByName = null;
+  if (badge.claimed_by) {
+    const { data: emp } = await supabase.from('employees').select('name').eq('emp_id', badge.claimed_by).maybeSingle();
+    claimedByName = emp?.name || badge.claimed_by;
+  }
+
+  res.json({
+    found: true, token: badge.token,
+    prize_name: badge.prizes?.name || '(ไม่ทราบ)', unit: badge.prizes?.unit || '',
+    claimed: !!badge.claimed_by, claimed_by_emp_id: badge.claimed_by,
+    claimed_by_name: claimedByName, claimed_at: badge.claimed_at,
+  });
+}));
+
 app.get('/api/admin/badges-manifest.csv', basicAuth, asyncRoute(async (req, res) => {
   const { data: badges, error } = await supabase
     .from('badges').select('token, prizes(name, unit)').order('token');
