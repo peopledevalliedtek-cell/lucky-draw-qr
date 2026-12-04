@@ -444,6 +444,33 @@ app.get('/api/admin/badges-tokens.json', basicAuth, asyncRoute(async (req, res) 
   res.json({ tokens: badges.map(b => b.token) });
 }));
 
+// Admin-only: which prize sits behind every QR that hasn't been scanned yet.
+// Lets the organizer confirm live, as stock gets thin near the end of the
+// event, exactly what's left and that nothing is about to come up empty —
+// never shown to employees or on the public /live wall.
+app.get('/api/admin/badges-remaining', basicAuth, asyncRoute(async (req, res) => {
+  const { data: badges, error } = await supabase
+    .from('badges')
+    .select('token, prize_id, prizes(name, unit)')
+    .is('claimed_by', null)
+    .order('token');
+  if (error) throw error;
+
+  const list = badges.map(b => ({
+    token: b.token, prize_id: b.prize_id,
+    prize_name: b.prizes?.name || '(ไม่ทราบ)', unit: b.prizes?.unit || '',
+  }));
+
+  const byPrize = {};
+  for (const b of list) {
+    const key = b.prize_id || b.prize_name;
+    if (!byPrize[key]) byPrize[key] = { prize_name: b.prize_name, unit: b.unit, count: 0 };
+    byPrize[key].count++;
+  }
+
+  res.json({ total: list.length, byPrize: Object.values(byPrize), badges: list });
+}));
+
 app.get('/api/admin/badges-manifest.csv', basicAuth, asyncRoute(async (req, res) => {
   const { data: badges, error } = await supabase
     .from('badges').select('token, prizes(name, unit)').order('token');

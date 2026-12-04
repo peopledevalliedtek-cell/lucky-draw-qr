@@ -72,6 +72,8 @@
   .prize-card .pname{ font-size:13px; font-weight:600; line-height:1.3; min-height:34px; }
   .prize-card .pstock{ font-size:13px; color:#555; margin-top:6px; }
   .prize-card .bar-wrap{ width:100%; margin-top:8px; }
+  .hidden{ display:none; }
+  .remaining-chip{ background:#f4f0fb; border-radius:999px; padding:5px 12px; font-size:13px; color:#2d1b4e; }
 </style>
 </head>
 <body>
@@ -109,6 +111,27 @@
   <div class="section">
     <h2>คงเหลือของรางวัล</h2>
     <div class="prize-grid" id="prizeRows"></div>
+  </div>
+
+  <div class="section">
+    <button id="remainingToggleBtn"
+      style="background:#2d1b4e; color:#fff; border:none; border-radius:8px; padding:10px 16px; font-size:14px; cursor:pointer; margin-bottom:10px;">
+      🔒 ดูว่า QR ที่เหลือแต่ละใบคือรางวัลอะไร (เฉพาะแอดมิน — คลิกเพื่อแสดง)
+    </button>
+    <div id="remainingBox" class="hidden" style="background:#fff; border-radius:12px; padding:16px 20px; box-shadow:0 1px 4px rgba(0,0,0,0.08); margin-bottom:20px;">
+      <div style="font-size:13px; color:#666; margin-bottom:10px;">
+        ⚠️ ห้ามฉายหน้านี้ให้พนักงานเห็น — บอกว่า QR แต่ละใบที่ยังไม่ถูกสแกนจะได้ของรางวัลอะไร
+      </div>
+      <div id="remainingSummary" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;"></div>
+      <input type="text" id="remainingFilterInput" placeholder="🔍 ค้นหาของรางวัล"
+        style="width:100%; box-sizing:border-box; padding:9px 12px; border:1px solid #ddd; border-radius:8px; font-size:14px; margin-bottom:10px;" />
+      <div class="scroll" style="max-height:320px;">
+        <table>
+          <thead><tr><th>QR token</th><th>ของรางวัล</th></tr></thead>
+          <tbody id="remainingRows"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
   <div class="section">
@@ -283,6 +306,44 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+let remainingLoaded = false;
+let remainingBadges = [];
+
+async function loadRemaining() {
+  try {
+    const r = await fetch('/api/admin/badges-remaining');
+    if (!r.ok) throw new Error('http ' + r.status);
+    const data = await r.json();
+    remainingBadges = data.badges;
+    document.getElementById('remainingSummary').innerHTML =
+      `<div class="remaining-chip" style="background:#2d1b4e; color:#fff;">เหลือทั้งหมด ${data.total} ใบ</div>` +
+      data.byPrize.map(p => `<div class="remaining-chip">${escapeHtml(p.prize_name)}${p.unit ? ' ('+escapeHtml(p.unit)+')' : ''}: ${p.count}</div>`).join('');
+    renderRemainingRows();
+  } catch (e) {
+    document.getElementById('remainingSummary').innerHTML = `<pre style="color:red">${e}</pre>`;
+  }
+}
+
+function renderRemainingRows() {
+  const q = (document.getElementById('remainingFilterInput').value || '').trim().toLowerCase();
+  const filtered = !q ? remainingBadges : remainingBadges.filter(b =>
+    (b.prize_name || '').toLowerCase().includes(q) || (b.unit || '').toLowerCase().includes(q));
+  document.getElementById('remainingRows').innerHTML = filtered.map(b => `
+    <tr><td style="font-family:monospace;">${escapeHtml(b.token)}</td><td>${escapeHtml(b.prize_name)}${b.unit ? ' ('+escapeHtml(b.unit)+')' : ''}</td></tr>
+  `).join('') || '<tr><td colspan="2" style="text-align:center; color:#999; padding:20px;">ไม่พบรายการ</td></tr>';
+}
+
+document.getElementById('remainingFilterInput').addEventListener('input', renderRemainingRows);
+
+document.getElementById('remainingToggleBtn').addEventListener('click', () => {
+  const box = document.getElementById('remainingBox');
+  box.classList.toggle('hidden');
+  if (!box.classList.contains('hidden') && !remainingLoaded) {
+    remainingLoaded = true;
+    loadRemaining();
+  }
+});
+
 document.getElementById('eventToggle').addEventListener('change', async (e) => {
   e.target.dataset.touched = '1';
   const open = e.target.checked;
@@ -309,8 +370,13 @@ function connectStream() {
   const es = new EventSource('/api/stream');
   es.onopen = () => { dot.textContent = '● เรียลไทม์'; dot.style.color = '#2ecc71'; };
   es.onerror = () => { dot.textContent = '● กำลังเชื่อมต่อใหม่...'; dot.style.color = '#e67e22'; };
+  const refreshRemainingIfOpen = () => {
+    if (!document.getElementById('remainingBox').classList.contains('hidden')) loadRemaining();
+  };
   es.addEventListener('claim', load);
+  es.addEventListener('claim', refreshRemainingIfOpen);
   es.addEventListener('reset', load);
+  es.addEventListener('reset', refreshRemainingIfOpen);
   es.addEventListener('event_state', load);
 }
 connectStream();
