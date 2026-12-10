@@ -365,6 +365,44 @@ app.post('/api/admin/reduce-stock', basicAuth, asyncRoute(async (req, res) => {
   res.json({ ok: true, prize_id, removed: n, newStockTotal: prize.stock_total - n });
 }));
 
+// Admin tool: increase one prize's stock by N units — the mirror of
+// reduce-stock. Generates N brand-new badge rows (fresh random tokens) for
+// just that prize and bumps stock_total/stock_remaining. Doesn't touch any
+// existing badge/QR, so already-printed sheets for other prizes (or this
+// one's existing units) stay valid; only adds more.
+app.post('/api/admin/increase-stock', basicAuth, asyncRoute(async (req, res) => {
+  const { prize_id, amount } = req.body || {};
+  const n = Number(amount);
+  if (!prize_id || !Number.isInteger(n) || n <= 0) {
+    return res.status(400).json({ error: 'invalid_input', message: 'ต้องระบุ prize_id และ amount เป็นจำนวนเต็มบวก' });
+  }
+
+  const { data: prize, error: prizeErr } = await supabase.from('prizes').select('*').eq('id', prize_id).maybeSingle();
+  if (prizeErr) throw prizeErr;
+  if (!prize) return res.status(404).json({ error: 'prize_not_found' });
+
+  const { data: existing, error: tokErr } = await supabase.from('badges').select('token');
+  if (tokErr) throw tokErr;
+  const tokens = new Set(existing.map(b => b.token));
+  const newRows = [];
+  while (newRows.length < n) {
+    const t = crypto.randomBytes(7).toString('base64url');
+    if (tokens.has(t)) continue;
+    tokens.add(t);
+    newRows.push({ token: t, prize_id });
+  }
+  const { error: insErr } = await supabase.from('badges').insert(newRows);
+  if (insErr) throw insErr;
+
+  const { error: updErr } = await supabase.from('prizes').update({
+    stock_total: prize.stock_total + n, stock_remaining: prize.stock_remaining + n,
+  }).eq('id', prize_id);
+  if (updErr) throw updErr;
+
+  broadcast('reset', {});
+  res.json({ ok: true, prize_id, added: n, newStockTotal: prize.stock_total + n });
+}));
+
 app.post('/api/admin/resync-catalog', basicAuth, asyncRoute(async (req, res) => {
   const { count: drawnCount, error: drawnErr } = await supabase
     .from('employees').select('*', { count: 'exact', head: true }).eq('drawn', true);
