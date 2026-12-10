@@ -324,6 +324,47 @@ app.post('/api/admin/reset-all', basicAuth, asyncRoute(async (req, res) => {
 // badge/QR code) from data/prizes.json. Refuses to run if any employee has
 // already drawn, since wiping badges would orphan their result. Safe to call
 // again before the event opens — e.g. right after editing data/prizes.json.
+// Admin tool: reduce one prize's stock by N units, WITHOUT touching any
+// other prize's badges/QR codes. Unlike resync-catalog (which wipes and
+// regenerates every token — a problem once badge sheets are printed), this
+// only deletes N *unclaimed* badge rows belonging to the targeted prize, so
+// every other already-printed QR stays valid. Refuses if N is more than
+// what's still unclaimed for that prize (can't remove stock that's already
+// in someone's hand).
+app.post('/api/admin/reduce-stock', basicAuth, asyncRoute(async (req, res) => {
+  const { prize_id, amount } = req.body || {};
+  const n = Number(amount);
+  if (!prize_id || !Number.isInteger(n) || n <= 0) {
+    return res.status(400).json({ error: 'invalid_input', message: 'ต้องระบุ prize_id และ amount เป็นจำนวนเต็มบวก' });
+  }
+
+  const { data: prize, error: prizeErr } = await supabase.from('prizes').select('*').eq('id', prize_id).maybeSingle();
+  if (prizeErr) throw prizeErr;
+  if (!prize) return res.status(404).json({ error: 'prize_not_found' });
+
+  const { data: unclaimed, error: badgeErr } = await supabase
+    .from('badges').select('token').eq('prize_id', prize_id).is('claimed_by', null).limit(n);
+  if (badgeErr) throw badgeErr;
+
+  if (unclaimed.length < n) {
+    return res.status(409).json({
+      error: 'not_enough_unclaimed', requested: n, available: unclaimed.length,
+      message: `ลดได้สูงสุดแค่ ${unclaimed.length} ชิ้น เพราะที่เหลือไม่พอ (มีคนจับไปแล้วบางส่วน)`,
+    });
+  }
+
+  const { error: delErr } = await supabase.from('badges').delete().in('token', unclaimed.map(b => b.token));
+  if (delErr) throw delErr;
+
+  const { error: updErr } = await supabase.from('prizes').update({
+    stock_total: prize.stock_total - n, stock_remaining: prize.stock_remaining - n,
+  }).eq('id', prize_id);
+  if (updErr) throw updErr;
+
+  broadcast('reset', {});
+  res.json({ ok: true, prize_id, removed: n, newStockTotal: prize.stock_total - n });
+}));
+
 app.post('/api/admin/resync-catalog', basicAuth, asyncRoute(async (req, res) => {
   const { count: drawnCount, error: drawnErr } = await supabase
     .from('employees').select('*', { count: 'exact', head: true }).eq('drawn', true);

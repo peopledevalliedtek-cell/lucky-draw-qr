@@ -36,24 +36,6 @@
     "position": "Accounting Supervisor"
   },
   {
-    "emp_id": "259026",
-    "name": "นาย สมชาย พงศ์ขจร",
-    "company": "ATE",
-    "department": "Operation",
-    "division": "",
-    "section": "",
-    "position": "Chief Operation Officer"
-  },
-  {
-    "emp_id": "568001",
-    "name": "นางสาว พัชรินทร์ พุ่มสุข",
-    "company": "ATE",
-    "department": "Transportation",
-    "division": "",
-    "section": "",
-    "position": "Transportation Manager"
-  },
-  {
     "emp_id": "259024",
     "name": "นางสาว สุกัญญา อยู่มากญาติ",
     "company": "ATE",
@@ -335,15 +317,6 @@
   {
     "emp_id": "268011",
     "name": "นาย สุวัฒน์ แย้มฉ่ำไพร",
-    "company": "ATE",
-    "department": "Fabrication",
-    "division": "",
-    "section": "",
-    "position": "Technician"
-  },
-  {
-    "emp_id": "268074",
-    "name": "นาย เนรมิตร หมื่นกล้า",
     "company": "ATE",
     "department": "Fabrication",
     "division": "",
@@ -1116,15 +1089,6 @@
     "position": "Production Specialist"
   },
   {
-    "emp_id": "246003",
-    "name": "นาย อนุรักษ์ กลาทอง",
-    "company": "ATE",
-    "department": "Warehouse",
-    "division": "",
-    "section": "",
-    "position": "Warehouse Senior"
-  },
-  {
     "emp_id": "247003",
     "name": "นาย ยอดชาย โสภา",
     "company": "ATE",
@@ -1168,15 +1132,6 @@
     "division": "",
     "section": "",
     "position": "Warehouse Supervisor"
-  },
-  {
-    "emp_id": "269042",
-    "name": "นาย อานนท์ ขาวสง่า",
-    "company": "ATE",
-    "department": "Warehouse",
-    "division": "",
-    "section": "",
-    "position": "Warehouse Officer"
   },
   {
     "emp_id": "269043",
@@ -1510,15 +1465,6 @@
     "division": "",
     "section": "",
     "position": "People Development Officer"
-  },
-  {
-    "emp_id": "168069",
-    "name": "นางสาว อารีรัตน์ ม่วงเรือง",
-    "company": "ATT",
-    "department": "Facility Service",
-    "division": "",
-    "section": "",
-    "position": "Facillity Services Officer"
   },
   {
     "emp_id": "169001",
