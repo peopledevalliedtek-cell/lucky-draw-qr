@@ -92,6 +92,17 @@
     <div class="sched-current hidden" id="lookupResult"></div>
   </div>
 
+  <div class="schedule-box" style="border:1px solid #e67e22;">
+    <div class="title">🚨 จับฉลากฉุกเฉินแทน (กรณี QR เสีย/ไม่พบในระบบ)</div>
+    <div class="desc">กรอกรหัสพนักงานที่เจอปัญหา "ไม่พบ QR นี้ในระบบ" — ระบบจะสุ่มของรางวัลที่ยังเหลือให้ทันที เหมือนสแกนเองตามปกติ ใช้เฉพาะกรณี QR ของคนนั้นใช้งานไม่ได้จริง ๆ เท่านั้น</div>
+    <div class="schedule-row">
+      <input type="text" id="emergencyEmpId" placeholder="รหัสพนักงาน"
+        style="padding:8px 10px; border:1px solid #ddd; border-radius:8px; font-size:14px; flex:1; min-width:160px;" />
+      <button id="emergencyBtn" style="padding:8px 14px; border-radius:8px; border:none; font-size:13px; cursor:pointer; background:#e67e22; color:#fff;">สุ่มให้เลย</button>
+    </div>
+    <div class="sched-current hidden" id="emergencyResult"></div>
+  </div>
+
   <div class="switch-box">
     <label class="switch">
       <input type="checkbox" id="eventToggle" />
@@ -309,6 +320,41 @@ async function runLookup() {
 }
 document.getElementById('lookupBtn').addEventListener('click', runLookup);
 document.getElementById('lookupInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runLookup(); });
+
+async function runEmergencyDraw() {
+  const empId = document.getElementById('emergencyEmpId').value.trim();
+  const box = document.getElementById('emergencyResult');
+  const btn = document.getElementById('emergencyBtn');
+  if (!empId) { alert('กรุณากรอกรหัสพนักงาน'); return; }
+  const ok = confirm(`ยืนยันสุ่มของรางวัลให้รหัส "${empId}" แทนเนื่องจาก QR ใช้งานไม่ได้?`);
+  if (!ok) return;
+  btn.disabled = true; btn.textContent = 'กำลังสุ่ม...';
+  box.classList.remove('hidden');
+  box.textContent = 'กำลังสุ่ม...';
+  try {
+    const r = await fetch('/api/admin/emergency-draw', {
+      method: 'POST', credentials: 'include', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ emp_id: empId }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      if (data.error === 'emp_not_found') box.innerHTML = '❌ ไม่พบรหัสพนักงานนี้ในระบบ';
+      else if (data.error === 'employee_already_drawn') box.innerHTML = `⚠️ พนักงานคนนี้จับฉลากไปแล้ว ได้: <b>${escapeHtml(data.prize?.name || '')}</b>`;
+      else if (data.error === 'no_badges_left') box.innerHTML = '❌ ไม่มี QR เหลือให้สุ่มแล้ว';
+      else box.innerHTML = '❌ ทำรายการไม่สำเร็จ: ' + (data.error || r.status);
+      return;
+    }
+    box.innerHTML = `🎉 สุ่มสำเร็จ! ได้รับ: <b>${escapeHtml(data.prize.name)}</b>${data.prize.unit ? ' ('+escapeHtml(data.prize.unit)+')' : ''}`;
+    document.getElementById('emergencyEmpId').value = '';
+    load();
+  } catch (e) {
+    box.textContent = 'ทำรายการไม่สำเร็จ: ' + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'สุ่มให้เลย';
+  }
+}
+document.getElementById('emergencyBtn').addEventListener('click', runEmergencyDraw);
+document.getElementById('emergencyEmpId').addEventListener('keydown', (e) => { if (e.key === 'Enter') runEmergencyDraw(); });
 
 function toLocalDatetimeValue(iso) {
   const d = new Date(iso);

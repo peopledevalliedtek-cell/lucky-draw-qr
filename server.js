@@ -298,6 +298,44 @@ app.post('/api/admin/reset/:emp_id', basicAuth, asyncRoute(async (req, res) => {
   res.json({ ok });
 }));
 
+// Admin-only: for an employee whose physical QR turned out to be invalid
+// (e.g. the badge row was removed by a stock reduction after the sheet was
+// already printed) — picks a random still-unclaimed badge and claims it for
+// them, exactly as if they'd scanned it themselves. Reuses the same atomic
+// confirm_claim() function, so it can't double-claim or race with a real
+// scan happening at the same time. Retries a few times in case two admin
+// actions (or an admin action and a real scan) grab the same badge first.
+app.post('/api/admin/emergency-draw', basicAuth, asyncRoute(async (req, res) => {
+  const empId = String((req.body || {}).emp_id || '').trim();
+  if (!empId) return res.status(400).json({ error: 'missing_emp_id' });
+
+  const { data: emp, error: empErr } = await supabase.from('employees').select('*').eq('emp_id', empId).maybeSingle();
+  if (empErr) throw empErr;
+  if (!emp) return res.status(404).json({ error: 'emp_not_found' });
+  if (emp.drawn) {
+    const { data: prize } = await supabase.from('prizes').select('*').eq('id', emp.prize_id).maybeSingle();
+    return res.status(409).json({ error: 'employee_already_drawn', prize });
+  }
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: candidates, error: pickErr } = await supabase
+      .from('badges').select('token').is('claimed_by', null).limit(20);
+    if (pickErr) throw pickErr;
+    if (!candidates || candidates.length === 0) {
+      return res.status(409).json({ error: 'no_badges_left' });
+    }
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    const { data: result, error: claimErr } = await supabase.rpc('confirm_claim', { p_token: pick.token, p_emp_id: empId });
+    if (claimErr) throw claimErr;
+    if (result && result.ok) {
+      broadcast('claim', { emp_id: empId });
+      return res.json({ ok: true, prize: result.prize });
+    }
+    // Someone else grabbed that exact badge in the meantime — try again.
+  }
+  res.status(409).json({ error: 'retry_exhausted' });
+}));
+
 // Admin-only: reset EVERY drawn employee back to "not drawn", restoring all
 // prize stock and freeing all badges so they can be scanned again. Reuses the
 // same atomic reset_claim() function per employee (no direct table wipe), so
