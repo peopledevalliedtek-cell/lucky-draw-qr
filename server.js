@@ -441,6 +441,60 @@ app.post('/api/admin/increase-stock', basicAuth, asyncRoute(async (req, res) => 
   res.json({ ok: true, prize_id, added: n, newStockTotal: prize.stock_total + n });
 }));
 
+// Admin-only emergency repair: re-link specific EXISTING printed QR tokens
+// (e.g. recovered from photos of physical badges that started showing
+// "ไม่พบ QR นี้ในระบบ" after a stock reduction deleted their underlying
+// row) back into the badges table, so those exact physical cards work
+// again — no reprinting needed. Each token is assigned to a prize chosen
+// at random, weighted by that prize's current remaining stock (same odds
+// a real badge would have had), and that prize's stock_total/remaining is
+// bumped by 1 to make room. Skips any token already present (so this is
+// safe to re-run / call with a mixed batch).
+app.post('/api/admin/restore-badges', basicAuth, asyncRoute(async (req, res) => {
+  const tokensIn = (req.body || {}).tokens;
+  if (!Array.isArray(tokensIn) || tokensIn.length === 0) {
+    return res.status(400).json({ error: 'invalid_input', message: 'ต้องระบุ tokens เป็น array' });
+  }
+  // Accept either bare tokens or full /badge/<token> URLs.
+  const tokens = tokensIn.map(t => {
+    const m = String(t).match(/\/badge\/([^/?#]+)/);
+    return m ? m[1] : String(t).trim();
+  });
+
+  const { data: existing, error: exErr } = await supabase.from('badges').select('token').in('token', tokens);
+  if (exErr) throw exErr;
+  const already = new Set(existing.map(b => b.token));
+  const toRestore = tokens.filter(t => !already.has(t));
+
+  const results = [];
+  for (const token of toRestore) {
+    const { data: prizes, error: prizeErr } = await supabase.from('prizes').select('*').gt('stock_remaining', 0);
+    if (prizeErr) throw prizeErr;
+    if (!prizes || prizes.length === 0) {
+      results.push({ token, error: 'no_prizes_with_stock' });
+      continue;
+    }
+    const totalWeight = prizes.reduce((s, p) => s + p.stock_remaining, 0);
+    let r = Math.random() * totalWeight;
+    let chosen = prizes[prizes.length - 1];
+    for (const p of prizes) {
+      if (r < p.stock_remaining) { chosen = p; break; }
+      r -= p.stock_remaining;
+    }
+
+    const { error: insErr } = await supabase.from('badges').insert({ token, prize_id: chosen.id });
+    if (insErr) { results.push({ token, error: insErr.message }); continue; }
+    const { error: updErr } = await supabase.from('prizes').update({
+      stock_total: chosen.stock_total + 1, stock_remaining: chosen.stock_remaining + 1,
+    }).eq('id', chosen.id);
+    if (updErr) throw updErr;
+    results.push({ token, ok: true, prize_id: chosen.id, prize_name: chosen.name });
+  }
+
+  broadcast('reset', {});
+  res.json({ ok: true, alreadyPresent: tokens.filter(t => already.has(t)), restored: results });
+}));
+
 app.post('/api/admin/resync-catalog', basicAuth, asyncRoute(async (req, res) => {
   const { count: drawnCount, error: drawnErr } = await supabase
     .from('employees').select('*', { count: 'exact', head: true }).eq('drawn', true);
